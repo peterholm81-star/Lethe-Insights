@@ -14,8 +14,7 @@ import { EmotionalFingerprintWheel } from '../components/trends/EmotionalFingerp
 import { TrendsMoversPanel } from '../components/trends/TrendsMoversPanel';
 import { useFiltersCore, FilterBarCore, toLegacyFilters } from '../engine/filters_core';
 import { sortedGlobal, getSpikes, getGeoMovers, getTrendByMetric } from '../engine/trends/derived';
-import { deriveSignals } from '../engine/trends/signals';
-import { SignalHeader } from '../components/trends/SignalHeader';
+import { deriveSignals, type SignalCardData } from '../engine/trends/signals';
 import { InfoHint } from '../components/ui/InfoHint';
 
 // =============================================================================
@@ -314,6 +313,151 @@ function PeriodRow({ period, data, dataOther }: {
 }
 
 // =============================================================================
+// HERO SECTION
+// =============================================================================
+
+function HeroSection({ signals, loading }: {
+  signals: SignalCardData[];
+  loading: boolean;
+}) {
+  if (loading) {
+    return <div style={hero.wrap}><div style={hero.skeleton} /></div>;
+  }
+
+  const primary = signals[0];
+  const rising = signals[1];
+  const falling = signals[2];
+  const strength = signals[3];
+
+  const sentColor = primary.sentiment === 'positive'
+    ? 'rgba(100, 210, 160, 0.95)'
+    : primary.sentiment === 'negative'
+      ? 'rgba(220, 120, 120, 0.95)'
+      : 'rgba(255,255,255,0.7)';
+
+  return (
+    <div style={hero.wrap}>
+      <div style={{ ...hero.value, color: sentColor }}>{primary.value}</div>
+      <div style={hero.detail}>{primary.detail}</div>
+      <div style={hero.pills}>
+        {rising.value !== '—' && (
+          <span style={{ ...hero.pill, borderColor: 'rgba(100,210,160,0.12)' }}>
+            <span style={hero.pillIcon}>▲</span>
+            <strong>{rising.value}</strong>
+            <span style={hero.pillSub}>{rising.detail}</span>
+          </span>
+        )}
+        {falling.value !== '—' && (
+          <span style={{ ...hero.pill, borderColor: 'rgba(220,120,120,0.12)' }}>
+            <span style={{ ...hero.pillIcon, color: 'rgba(220,120,120,0.9)' }}>▼</span>
+            <strong>{falling.value}</strong>
+            <span style={hero.pillSub}>{falling.detail}</span>
+          </span>
+        )}
+        <span style={hero.pill}>
+          Signal <strong style={{ marginLeft: 3 }}>{strength.value}</strong>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+// =============================================================================
+// SECTION LABEL
+// =============================================================================
+
+function SectionLabel({ label, badge, hint }: {
+  label: string;
+  badge?: string;
+  hint?: { title: string; body: string[] };
+}) {
+  return (
+    <div style={sec.header}>
+      <span style={sec.headerText}>{label}</span>
+      {badge && <span style={card.badge}>{badge}</span>}
+      {hint && <InfoHint {...hint} />}
+    </div>
+  );
+}
+
+// =============================================================================
+// COMPARE METRICS
+// =============================================================================
+
+function CompareMetrics({ a, b, compare, labelA, labelB, summaryA }: {
+  a: TrendComparisonRow[];
+  b: TrendComparisonRow[];
+  compare: boolean;
+  labelA: string;
+  labelB: string;
+  summaryA: ScopeSummary;
+}) {
+  if (a.length === 0 && b.length === 0) return <div style={card.empty}>No data</div>;
+
+  const momMap = new Map<string, number>();
+  if (summaryA.d7 && summaryA.d30) {
+    for (const r7 of summaryA.d7.rows) {
+      const r30 = summaryA.d30.rows.find(r => r.metricKey === r7.metricKey);
+      if (r7.deltaPct != null && r30?.deltaPct != null) {
+        momMap.set(r7.metricKey, r7.deltaPct - r30.deltaPct);
+      }
+    }
+  }
+
+  if (!compare || b.length === 0) {
+    return (
+      <div style={met.table}>
+        {METRIC_ORDER.map(mk => {
+          const r = a.find(row => row.metricKey === mk);
+          if (!r) return null;
+          const mom = momMap.get(mk) ?? null;
+          return (
+            <div key={mk} style={met.row}>
+              <span style={met.name}>{METRIC_LABELS[mk] ?? mk}</span>
+              <span style={met.current}>{fmtNum(r.current)}</span>
+              <span style={met.prev}>prev {fmtNum(r.previous)}</span>
+              <span style={{ ...met.delta, color: deltaColor(r.deltaPct) }}>{fmtDelta(r.deltaPct)}</span>
+              {mom != null && (
+                <span style={{ ...met.momentum, color: momentumColor(mom) }}>{fmtPP(mom)}</span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  const bMap = new Map(b.map(r => [r.metricKey, r]));
+  return (
+    <div style={met.table}>
+      <div style={met.headerRow}>
+        <span style={met.headerName}>Metric</span>
+        <span style={{ ...met.headerScope, color: COLORS_A.label }}>{labelA}</span>
+        <span style={{ ...met.headerScope, color: COLORS_B.label }}>{labelB}</span>
+      </div>
+      {METRIC_ORDER.map(mk => {
+        const ra = a.find(r => r.metricKey === mk);
+        const rb = bMap.get(mk);
+        if (!ra && !rb) return null;
+        return (
+          <div key={mk} style={met.cmpRow}>
+            <span style={met.name}>{METRIC_LABELS[mk] ?? mk}</span>
+            <div style={met.scopeCell}>
+              <span style={met.current}>{ra ? fmtNum(ra.current) : '—'}</span>
+              <span style={{ ...met.delta, color: deltaColor(ra?.deltaPct ?? null) }}>{fmtDelta(ra?.deltaPct ?? null)}</span>
+            </div>
+            <div style={met.scopeCell}>
+              <span style={met.current}>{rb ? fmtNum(rb.current) : '—'}</span>
+              <span style={{ ...met.delta, color: deltaColor(rb?.deltaPct ?? null) }}>{fmtDelta(rb?.deltaPct ?? null)}</span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// =============================================================================
 // COMPONENT
 // =============================================================================
 
@@ -367,7 +511,7 @@ export function TrendsPage() {
 
   return (
     <div style={page.container}>
-      {/* Filter Row */}
+      {/* NAVIGATION */}
       <div style={page.filterRow}>
         <div style={page.titleSection}>
           <h1 style={page.title}>Trends</h1>
@@ -382,7 +526,6 @@ export function TrendsPage() {
         />
       </div>
 
-      {/* Compare controls */}
       <div style={cmp.bar}>
         <label style={cmp.toggle}>
           <input type="checkbox" checked={compareOn} onChange={e => setCompareOn(e.target.checked)} />
@@ -394,56 +537,8 @@ export function TrendsPage() {
         )}
       </div>
 
-      {/* SIGNAL HEADER — mission control overview */}
-      <SignalHeader cards={signals} loading={loading || emoMovers.loading} />
-
-      {/* PERIOD SUMMARY — always at top */}
-      <div style={{ ...card.box, marginBottom: 16 }}>
-        <div style={card.header}>
-          <span style={card.title}>Period Summary</span>
-          <span style={card.badge}>7d + 30d</span>
-          <InfoHint {...info.periodSummary} />
-        </div>
-        {summary.loading ? (
-          <div style={card.empty}>Loading summary...</div>
-        ) : summary.error ? (
-          <div style={{ ...card.empty, color: 'rgba(220,120,120,0.8)' }}>{summary.error}</div>
-        ) : (
-          <div style={{ display: 'flex', gap: 20 }}>
-            <PeriodSummaryColumn
-              summary={summary.a}
-              label={compareOn ? `A: ${scopeLabel(scopeA)}` : undefined}
-              color={compareOn ? COLORS_A.label : undefined}
-            />
-            {compareOn && summary.b && (
-              <>
-                <div style={{ width: 1, background: 'rgba(255,255,255,0.06)', alignSelf: 'stretch' }} />
-                <PeriodSummaryColumn
-                  summary={summary.b}
-                  label={`B: ${scopeLabel(scopeB)}`}
-                  color={COLORS_B.label}
-                />
-              </>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* EMOTION MOVERS — Rising / Falling / Emerging */}
-      <div style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-          <span style={card.title}>Emotion Movers</span>
-          <span style={card.badge}>7d vs 28d</span>
-          <InfoHint {...info.emotionMovers} />
-        </div>
-        <TrendsMoversPanel
-          rowsA={emoMovers.rowsA}
-          rowsB={compareOn ? emoMovers.rowsB : null}
-          compare={compareOn}
-          loading={emoMovers.loading}
-          error={emoMovers.error}
-        />
-      </div>
+      {/* ── SECTION 1: HERO SIGNAL ────────────────────────────── */}
+      <HeroSection signals={signals} loading={loading || emoMovers.loading} />
 
       {error && <div style={page.error}>{error}</div>}
       {loading && <div style={page.loading}>Loading trends...</div>}
@@ -455,132 +550,184 @@ export function TrendsPage() {
       )}
 
       {!loading && !isEmpty && (
-        <div style={page.grid}>
-          {/* LEFT COLUMN */}
-          <div style={page.column}>
-            {/* Top Movers */}
+        <>
+          {/* ── SECTION 2: METRICS / COMPARE ──────────────────── */}
+          <div style={sec.block}>
+            <SectionLabel label="Metrics" badge={`${win.days}d`} hint={info.topMovers} />
             <div style={card.box}>
-              <div style={card.header}>
-                <span style={card.title}>Top Movers</span>
-                {compareOn && <span style={{ ...card.badge, color: COLORS_A.label }}>A: {scopeLabel(scopeA)}</span>}
-                {compareOn && b && <span style={{ ...card.badge, color: COLORS_B.label }}>B: {scopeLabel(scopeB)}</span>}
-                <InfoHint {...info.topMovers} />
-              </div>
-              {compareOn && b ? (
-                <MoversCompareTable a={aGlobal} b={bGlobal} />
-              ) : (
-                <MoversTable rows={aGlobal} />
-              )}
-            </div>
-
-            {/* Spikes */}
-            <div style={card.box}>
-              <div style={card.header}>
-                <span style={card.title}>Spikes & Alerts</span>
-                <InfoHint {...info.spikes} />
-              </div>
-              <SpikesList spikes={aSpikes} label={compareOn ? scopeLabel(scopeA) : undefined} />
-              {compareOn && b && (
-                <>
-                  <div style={{ marginTop: 10, marginBottom: 4, fontSize: 9, color: COLORS_B.label, fontWeight: 600 }}>
-                    B: {scopeLabel(scopeB)}
-                  </div>
-                  <SpikesList spikes={getSpikes(b)} />
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* RIGHT COLUMN */}
-          <div style={page.column}>
-            {/* Geo Movers */}
-            <div style={card.box}>
-              <div style={card.header}>
-                <span style={card.title}>Geo Movers</span>
-                <span style={card.badge}>Sessions</span>
-                <InfoHint {...info.geoMovers} />
-              </div>
-              {compareOn && b ? (
-                <div style={{ display: 'flex', flexDirection: 'column' as const, gap: 12 }}>
-                  <GeoSection data={aGeo} label={`A: ${scopeLabel(scopeA)}`} color={COLORS_A.label} />
-                  <GeoSection data={bGeo} label={`B: ${scopeLabel(scopeB)}`} color={COLORS_B.label} />
-                </div>
-              ) : (
-                <GeoSection data={aGeo} />
-              )}
-            </div>
-
-            {/* Trendlines */}
-            <div style={card.box}>
-              <div style={card.header}>
-                <span style={card.title}>Trendlines</span>
-                <span style={card.badge}>{win.days}d</span>
-                <InfoHint {...info.trendlines} />
-              </div>
-              {Object.keys(aTrend).length === 0 ? (
-                <div style={card.empty}>No trendline data</div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '16px' }}>
-                  {(['sessions', 'posts'] as const).map(mk => {
-                    const ptsA = aTrend[mk];
-                    const ptsB = bTrend[mk];
-                    if (!ptsA && !ptsB) return null;
-                    const lines: { points: number[]; color: string }[] = [];
-                    if (ptsA) lines.push({ points: ptsA, color: compareOn ? COLORS_A.line : (mk === 'sessions' ? 'rgba(100,180,255,0.7)' : 'rgba(100,200,150,0.7)') });
-                    if (compareOn && ptsB) lines.push({ points: ptsB, color: COLORS_B.line });
-                    return (
-                      <div key={mk}>
-                        <div style={trend.label}>
-                          {METRIC_LABELS[mk] ?? mk}
-                          {compareOn && (
-                            <span style={{ marginLeft: 8, fontSize: 9, opacity: 0.5 }}>
-                              <span style={{ color: COLORS_A.label }}>A</span>
-                              {ptsB && <> / <span style={{ color: COLORS_B.label }}>B</span></>}
-                            </span>
-                          )}
-                        </div>
-                        <Sparkline lines={lines} />
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* Seasonality Year Wheel */}
-            <div style={card.box}>
-              <div style={card.header}>
-                <span style={card.title}>Seasonality</span>
-                <span style={card.badge}>12mo</span>
-                <InfoHint {...info.seasonality} />
-              </div>
-              <DualSeasonalityWheels
-                aData={yearWheelA.data}
-                bData={compareOn ? yearWheelB.data : null}
-                aLabel={compareOn ? `A: ${scopeLabel(scopeA)}` : undefined}
-                bLabel={compareOn ? `B: ${scopeLabel(scopeB)}` : undefined}
-                loading={yearWheelA.loading || (compareOn && yearWheelB.loading)}
-                error={yearWheelA.error || yearWheelB.error}
-              />
-            </div>
-
-            {/* Emotional Fingerprint Wheel */}
-            <div style={card.box}>
-              <div style={card.header}>
-                <span style={card.title}>Emotional Fingerprint</span>
-                <span style={card.badge}>12mo</span>
-                <InfoHint {...info.emotionalFingerprint} />
-              </div>
-              <EmotionalFingerprintWheel
-                rowsA={emoFp.rowsA}
-                rowsB={compareOn ? emoFp.rowsB : null}
+              <CompareMetrics
+                a={aGlobal}
+                b={bGlobal}
                 compare={compareOn}
-                loading={emoFp.loading}
-                error={emoFp.error}
+                labelA={scopeLabel(scopeA)}
+                labelB={scopeLabel(scopeB)}
+                summaryA={summary.a}
               />
             </div>
           </div>
-        </div>
+
+          {/* ── SECTION 3: DRIVERS ────────────────────────────── */}
+          <div style={sec.block}>
+            <SectionLabel label="Drivers" />
+            <div style={drivers.grid}>
+              <div style={card.box}>
+                <div style={card.header}>
+                  <span style={card.title}>Geo Movers</span>
+                  <span style={card.badge}>Sessions</span>
+                  <InfoHint {...info.geoMovers} />
+                </div>
+                {compareOn && b ? (
+                  <div style={{ display: 'flex', flexDirection: 'column' as const, gap: 12 }}>
+                    <GeoSection data={aGeo} label={`A: ${scopeLabel(scopeA)}`} color={COLORS_A.label} />
+                    <GeoSection data={bGeo} label={`B: ${scopeLabel(scopeB)}`} color={COLORS_B.label} />
+                  </div>
+                ) : (
+                  <GeoSection data={aGeo} />
+                )}
+              </div>
+
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+                  <span style={card.title}>Emotion Movers</span>
+                  <span style={card.badge}>7d vs 28d</span>
+                  <InfoHint {...info.emotionMovers} />
+                </div>
+                <TrendsMoversPanel
+                  rowsA={emoMovers.rowsA}
+                  rowsB={compareOn ? emoMovers.rowsB : null}
+                  compare={compareOn}
+                  loading={emoMovers.loading}
+                  error={emoMovers.error}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* ── SECTION 4: DETAILS ────────────────────────────── */}
+          <div style={sec.block}>
+            <SectionLabel label="Details" />
+            <div style={det.grid}>
+              {/* Trendlines */}
+              <div style={card.box}>
+                <div style={card.header}>
+                  <span style={card.title}>Trendlines</span>
+                  <span style={card.badge}>{win.days}d</span>
+                  <InfoHint {...info.trendlines} />
+                </div>
+                {Object.keys(aTrend).length === 0 ? (
+                  <div style={card.empty}>No trendline data</div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '16px' }}>
+                    {(['sessions', 'posts'] as const).map(mk => {
+                      const ptsA = aTrend[mk];
+                      const ptsB = bTrend[mk];
+                      if (!ptsA && !ptsB) return null;
+                      const lines: { points: number[]; color: string }[] = [];
+                      if (ptsA) lines.push({ points: ptsA, color: compareOn ? COLORS_A.line : (mk === 'sessions' ? 'rgba(100,180,255,0.7)' : 'rgba(100,200,150,0.7)') });
+                      if (compareOn && ptsB) lines.push({ points: ptsB, color: COLORS_B.line });
+                      return (
+                        <div key={mk}>
+                          <div style={trend.label}>
+                            {METRIC_LABELS[mk] ?? mk}
+                            {compareOn && (
+                              <span style={{ marginLeft: 8, fontSize: 9, opacity: 0.5 }}>
+                                <span style={{ color: COLORS_A.label }}>A</span>
+                                {ptsB && <> / <span style={{ color: COLORS_B.label }}>B</span></>}
+                              </span>
+                            )}
+                          </div>
+                          <Sparkline lines={lines} />
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Spikes & Alerts */}
+              <div style={card.box}>
+                <div style={card.header}>
+                  <span style={card.title}>Spikes & Alerts</span>
+                  <InfoHint {...info.spikes} />
+                </div>
+                <SpikesList spikes={aSpikes} label={compareOn ? scopeLabel(scopeA) : undefined} />
+                {compareOn && b && (
+                  <>
+                    <div style={{ marginTop: 10, marginBottom: 4, fontSize: 9, color: COLORS_B.label, fontWeight: 600 }}>
+                      B: {scopeLabel(scopeB)}
+                    </div>
+                    <SpikesList spikes={getSpikes(b)} />
+                  </>
+                )}
+              </div>
+
+              {/* Period Summary */}
+              <div style={card.box}>
+                <div style={card.header}>
+                  <span style={card.title}>Period Summary</span>
+                  <span style={card.badge}>7d + 30d</span>
+                  <InfoHint {...info.periodSummary} />
+                </div>
+                {summary.loading ? (
+                  <div style={card.empty}>Loading summary...</div>
+                ) : summary.error ? (
+                  <div style={{ ...card.empty, color: 'rgba(220,120,120,0.8)' }}>{summary.error}</div>
+                ) : (
+                  <div style={{ display: 'flex', gap: 20 }}>
+                    <PeriodSummaryColumn
+                      summary={summary.a}
+                      label={compareOn ? `A: ${scopeLabel(scopeA)}` : undefined}
+                      color={compareOn ? COLORS_A.label : undefined}
+                    />
+                    {compareOn && summary.b && (
+                      <>
+                        <div style={{ width: 1, background: 'rgba(255,255,255,0.06)', alignSelf: 'stretch' }} />
+                        <PeriodSummaryColumn
+                          summary={summary.b}
+                          label={`B: ${scopeLabel(scopeB)}`}
+                          color={COLORS_B.label}
+                        />
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Seasonality */}
+              <div style={card.box}>
+                <div style={card.header}>
+                  <span style={card.title}>Seasonality</span>
+                  <span style={card.badge}>12mo</span>
+                  <InfoHint {...info.seasonality} />
+                </div>
+                <DualSeasonalityWheels
+                  aData={yearWheelA.data}
+                  bData={compareOn ? yearWheelB.data : null}
+                  aLabel={compareOn ? `A: ${scopeLabel(scopeA)}` : undefined}
+                  bLabel={compareOn ? `B: ${scopeLabel(scopeB)}` : undefined}
+                  loading={yearWheelA.loading || (compareOn && yearWheelB.loading)}
+                  error={yearWheelA.error || yearWheelB.error}
+                />
+              </div>
+
+              {/* Emotional Fingerprint */}
+              <div style={card.box}>
+                <div style={card.header}>
+                  <span style={card.title}>Emotional Fingerprint</span>
+                  <span style={card.badge}>12mo</span>
+                  <InfoHint {...info.emotionalFingerprint} />
+                </div>
+                <EmotionalFingerprintWheel
+                  rowsA={emoFp.rowsA}
+                  rowsB={compareOn ? emoFp.rowsB : null}
+                  compare={compareOn}
+                  loading={emoFp.loading}
+                  error={emoFp.error}
+                />
+              </div>
+            </div>
+          </div>
+        </>
       )}
     </div>
   );
@@ -889,4 +1036,178 @@ const geo: Record<string, React.CSSProperties> = {
 
 const trend: Record<string, React.CSSProperties> = {
   label: { fontSize: 10, fontWeight: 600, color: 'rgba(255,255,255,0.45)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 },
+};
+
+const hero: Record<string, React.CSSProperties> = {
+  wrap: {
+    padding: '28px 0 20px',
+  },
+  value: {
+    fontSize: 48,
+    fontWeight: 800,
+    fontVariantNumeric: 'tabular-nums',
+    lineHeight: 1,
+    letterSpacing: '-0.02em',
+    marginBottom: 6,
+  },
+  detail: {
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.4)',
+    marginBottom: 16,
+    letterSpacing: '0.01em',
+  },
+  pills: {
+    display: 'flex',
+    gap: 8,
+    flexWrap: 'wrap',
+    alignItems: 'center',
+  },
+  pill: {
+    fontSize: 10,
+    fontWeight: 500,
+    padding: '4px 10px',
+    borderRadius: 20,
+    background: 'rgba(255,255,255,0.03)',
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: 'rgba(255,255,255,0.06)',
+    color: 'rgba(255,255,255,0.5)',
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 4,
+  },
+  pillIcon: {
+    fontSize: 9,
+    color: 'rgba(100,210,160,0.9)',
+    lineHeight: 1,
+  },
+  pillSub: {
+    color: 'rgba(255,255,255,0.35)',
+    fontWeight: 400,
+  },
+  skeleton: {
+    height: 80,
+    borderRadius: 8,
+    background: 'rgba(255,255,255,0.03)',
+  },
+};
+
+const sec: Record<string, React.CSSProperties> = {
+  block: {
+    marginBottom: 32,
+  },
+  header: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 14,
+    paddingBottom: 8,
+    borderBottom: '1px solid rgba(255,255,255,0.05)',
+  },
+  headerText: {
+    fontSize: 11,
+    fontWeight: 600,
+    letterSpacing: '0.1em',
+    textTransform: 'uppercase',
+    color: 'rgba(255,255,255,0.3)',
+  },
+};
+
+const drivers: Record<string, React.CSSProperties> = {
+  grid: {
+    display: 'grid',
+    gridTemplateColumns: '1fr 2fr',
+    gap: 16,
+    alignItems: 'start',
+  },
+};
+
+const det: Record<string, React.CSSProperties> = {
+  grid: {
+    display: 'grid',
+    gridTemplateColumns: '1fr 1fr',
+    gap: 16,
+    alignItems: 'start',
+  },
+};
+
+const met: Record<string, React.CSSProperties> = {
+  table: {
+    display: 'flex',
+    flexDirection: 'column',
+  },
+  row: {
+    display: 'grid',
+    gridTemplateColumns: '1.4fr 0.7fr 0.8fr 0.6fr 0.5fr',
+    gap: 8,
+    padding: '10px 0',
+    alignItems: 'baseline',
+    borderBottom: '1px solid rgba(255,255,255,0.03)',
+  },
+  name: {
+    fontSize: 12,
+    fontWeight: 600,
+    color: 'rgba(255,255,255,0.55)',
+    textTransform: 'uppercase',
+    letterSpacing: '0.04em',
+  },
+  current: {
+    fontSize: 15,
+    fontWeight: 700,
+    color: 'rgba(255,255,255,0.9)',
+    fontVariantNumeric: 'tabular-nums',
+  },
+  prev: {
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.25)',
+    fontVariantNumeric: 'tabular-nums',
+  },
+  delta: {
+    fontSize: 13,
+    fontWeight: 600,
+    fontVariantNumeric: 'tabular-nums',
+  },
+  momentum: {
+    fontSize: 10,
+    fontWeight: 700,
+    padding: '2px 6px',
+    borderRadius: 4,
+    background: 'rgba(255,255,255,0.04)',
+    fontVariantNumeric: 'tabular-nums',
+    justifySelf: 'end',
+  },
+  headerRow: {
+    display: 'grid',
+    gridTemplateColumns: '1.4fr 1fr 1fr',
+    gap: 8,
+    padding: '0 0 8px',
+    borderBottom: '1px solid rgba(255,255,255,0.06)',
+    marginBottom: 4,
+  },
+  headerName: {
+    fontSize: 9,
+    fontWeight: 600,
+    color: 'rgba(255,255,255,0.25)',
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em',
+  },
+  headerScope: {
+    fontSize: 9,
+    fontWeight: 600,
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em',
+  },
+  cmpRow: {
+    display: 'grid',
+    gridTemplateColumns: '1.4fr 1fr 1fr',
+    gap: 8,
+    padding: '10px 0',
+    alignItems: 'center',
+    borderBottom: '1px solid rgba(255,255,255,0.03)',
+  },
+  scopeCell: {
+    display: 'flex',
+    alignItems: 'baseline',
+    gap: 8,
+  },
 };
