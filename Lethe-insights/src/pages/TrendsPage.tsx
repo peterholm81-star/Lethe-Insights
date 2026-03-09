@@ -13,6 +13,9 @@ import { DualSeasonalityWheels } from '../components/trends/SeasonalityWheelV2';
 import { EmotionalFingerprintWheel } from '../components/trends/EmotionalFingerprintWheel';
 import { TrendsMoversPanel } from '../components/trends/TrendsMoversPanel';
 import { useFiltersCore, FilterBarCore, toLegacyFilters } from '../engine/filters_core';
+import { sortedGlobal, getSpikes, getGeoMovers, getTrendByMetric } from '../engine/trends/derived';
+import { deriveSignals } from '../engine/trends/signals';
+import { SignalHeader } from '../components/trends/SignalHeader';
 import { InfoHint } from '../components/ui/InfoHint';
 
 // =============================================================================
@@ -135,8 +138,6 @@ function getCountryName(code: string): string {
   } catch { return code; }
 }
 
-const SPIKE_THRESHOLD = 25;
-
 function scopeLabel(s: TrendScope): string {
   if (s.type === 'global') return 'Global';
   if (s.type === 'region') return s.region;
@@ -185,39 +186,6 @@ function Sparkline({ lines, width = 260, height = 48 }: {
       ))}
     </svg>
   );
-}
-
-// =============================================================================
-// DERIVED DATA HELPERS
-// =============================================================================
-
-function sortedGlobal(data: TrendScopeData): TrendComparisonRow[] {
-  return [...data.global].sort((a, b) => Math.abs(b.deltaAbs) - Math.abs(a.deltaAbs));
-}
-
-function getSpikes(data: TrendScopeData): TrendComparisonRow[] {
-  return data.global
-    .filter(r => r.deltaPct != null && Math.abs(r.deltaPct) >= SPIKE_THRESHOLD)
-    .sort((a, b) => Math.abs(b.deltaPct ?? 0) - Math.abs(a.deltaPct ?? 0));
-}
-
-function getGeoMovers(data: TrendScopeData) {
-  const sess = data.countries.filter(r => r.metricKey === 'sessions' && r.deltaPct != null);
-  const sorted = [...sess].sort((a, b) => (b.deltaPct ?? 0) - (a.deltaPct ?? 0));
-  return {
-    up: sorted.filter(r => (r.deltaPct ?? 0) > 0).slice(0, 5),
-    down: sorted.filter(r => (r.deltaPct ?? 0) < 0).slice(-5).reverse(),
-  };
-}
-
-function getTrendByMetric(data: TrendScopeData): Record<string, number[]> {
-  const map: Record<string, number[]> = {};
-  const sorted = [...data.trendline].sort((a, b) => a.day.localeCompare(b.day));
-  for (const p of sorted) {
-    if (!map[p.metricKey]) map[p.metricKey] = [];
-    map[p.metricKey].push(p.value);
-  }
-  return map;
 }
 
 // =============================================================================
@@ -389,6 +357,12 @@ export function TrendsPage() {
   const bGeo = useMemo(() => b ? getGeoMovers(b) : { up: [], down: [] }, [b]);
   const bTrend = useMemo(() => b ? getTrendByMetric(b) : {}, [b]);
 
+  // Signal header cards (derived from existing data)
+  const signals = useMemo(
+    () => deriveSignals(a, emoMovers.rowsA),
+    [a, emoMovers.rowsA],
+  );
+
   const isEmpty = !loading && a.global.length === 0;
 
   return (
@@ -419,6 +393,9 @@ export function TrendsPage() {
           <ScopeSelector value={scopeB} onChange={setScopeB} label="B" color={COLORS_B.label} />
         )}
       </div>
+
+      {/* SIGNAL HEADER — mission control overview */}
+      <SignalHeader cards={signals} loading={loading || emoMovers.loading} />
 
       {/* PERIOD SUMMARY — always at top */}
       <div style={{ ...card.box, marginBottom: 16 }}>

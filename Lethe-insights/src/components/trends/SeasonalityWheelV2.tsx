@@ -16,6 +16,7 @@
 
 import { useState, useMemo, useRef, useCallback } from 'react';
 import type { YearWheelMonth } from '../../hooks/useYearWheelV1';
+import { toCalendar, findMarkers, getGlyphs, type MarkerSet } from '../../engine/trends/seasonality';
 
 // =============================================================================
 // CONSTANTS
@@ -124,65 +125,6 @@ function moodGlow(balance: number | null): string {
   if (balance > 0.15) return `rgba(70,200,120,${lerp(0.1, 0.5, balance).toFixed(2)})`;
   if (balance < -0.15) return `rgba(220,80,80,${lerp(0.1, 0.5, Math.abs(balance)).toFixed(2)})`;
   return 'none';
-}
-
-// =============================================================================
-// DATA PREP
-// =============================================================================
-
-function toCalendar(data: YearWheelMonth[]): YearWheelMonth[] {
-  const byMonth = new Map<number, YearWheelMonth>();
-  for (const d of data) {
-    if (!d.monthStart) continue;
-    const m = new Date(d.monthStart + 'T00:00:00Z').getUTCMonth();
-    byMonth.set(m, d);
-  }
-  const empty: YearWheelMonth = { monthStart: '', sessions: 0, posts: 0, postsPerSession: null, moodPos: 0, moodNeg: 0, moodBalance: null };
-  return Array.from({ length: 12 }, (_, i) => byMonth.get(i) ?? { ...empty });
-}
-
-interface MarkerSet {
-  peakSessions: number | null;
-  lowSessions: number | null;
-  peakPps: number | null;
-  bestMood: number | null;
-  worstMood: number | null;
-}
-
-function findMarkers(months: YearWheelMonth[]): MarkerSet {
-  let peakSI = -1, lowSI = -1, peakPI = -1, bestMI = -1, worstMI = -1;
-  let maxS = -1, minS = Infinity, maxP = -1, maxMood = -Infinity, minMood = Infinity;
-  const hasSessions = months.some(m => m.sessions > 0);
-
-  for (let i = 0; i < 12; i++) {
-    const m = months[i];
-    if (m.sessions > maxS) { maxS = m.sessions; peakSI = i; }
-    if (hasSessions && m.sessions > 0 && m.sessions < minS) { minS = m.sessions; lowSI = i; }
-    const pps = m.postsPerSession ?? 0;
-    if (pps > maxP) { maxP = pps; peakPI = i; }
-    if (m.moodBalance != null) {
-      if (m.moodBalance > maxMood) { maxMood = m.moodBalance; bestMI = i; }
-      if (m.moodBalance < minMood) { minMood = m.moodBalance; worstMI = i; }
-    }
-  }
-
-  return {
-    peakSessions: maxS > 0 ? peakSI : null,
-    lowSessions: hasSessions && lowSI !== peakSI ? lowSI : null,
-    peakPps: maxP > 0 ? peakPI : null,
-    bestMood: maxMood > -Infinity ? bestMI : null,
-    worstMood: minMood < Infinity && worstMI !== bestMI ? worstMI : null,
-  };
-}
-
-function getGlyphs(i: number, mk: MarkerSet): string[] {
-  const g: string[] = [];
-  if (mk.peakSessions === i) g.push('★');
-  if (mk.lowSessions === i) g.push('▽');
-  if (mk.peakPps === i) g.push('⚡');
-  if (mk.bestMood === i) g.push('☺');
-  if (mk.worstMood === i) g.push('☹');
-  return g;
 }
 
 // =============================================================================

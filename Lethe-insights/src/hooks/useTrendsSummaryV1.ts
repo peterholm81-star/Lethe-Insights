@@ -1,19 +1,15 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useCallback } from 'react';
 import { supabase } from '../lib/supabase';
-import type { TrendScope, TrendComparisonRow } from './useTrendsV1';
+import { scopeKey, scopeToRegion } from '../engine/trends/scopeUtils';
+import { useComparePair } from '../engine/compare';
+import type {
+  TrendScope,
+  TrendComparisonRow,
+  ComparisonData,
+  ScopeSummary,
+} from '../engine/trends/types';
 
-// =============================================================================
-// TYPES
-// =============================================================================
-
-export interface ComparisonData {
-  rows: TrendComparisonRow[];
-}
-
-export interface ScopeSummary {
-  d7: ComparisonData | null;
-  d30: ComparisonData | null;
-}
+export type { ComparisonData, ScopeSummary };
 
 export interface UseTrendsSummaryV1Result {
   loading: boolean;
@@ -25,18 +21,6 @@ export interface UseTrendsSummaryV1Result {
 // =============================================================================
 // INTERNALS
 // =============================================================================
-
-function scopeToRegion(s: TrendScope): string | null {
-  if (s.type === 'region') return s.region;
-  return null;
-}
-
-function scopeStableKey(s: TrendScope | null): string {
-  if (!s) return '';
-  if (s.type === 'global') return 'global';
-  if (s.type === 'region') return `region:${s.region}`;
-  return `country:${s.country}`;
-}
 
 function normalizeRows(raw: Record<string, unknown>[]): TrendComparisonRow[] {
   return (raw ?? []).map(r => ({
@@ -90,55 +74,27 @@ async function fetchScopeSummary(
 // HOOK
 // =============================================================================
 
+const EMPTY_SUMMARY: ScopeSummary = { d7: null, d30: null };
+
 export function useTrendsSummaryV1(
   scopeA: TrendScope,
   scopeB: TrendScope | null = null,
 ): UseTrendsSummaryV1Result {
-  const [a, setA] = useState<ScopeSummary>({ d7: null, d30: null });
-  const [b, setB] = useState<ScopeSummary | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const reqId = useRef(0);
+  const fetcher = useCallback(
+    (scope: TrendScope) => {
+      const endDate = new Date().toISOString().slice(0, 10);
+      return fetchScopeSummary(scope, endDate);
+    },
+    [],
+  );
 
-  const keyA = useMemo(() => scopeStableKey(scopeA), [
-    scopeA.type,
-    scopeA.type === 'region' ? scopeA.region : '',
-    scopeA.type === 'country' ? scopeA.country : '',
-  ]);
-  const keyB = useMemo(() => scopeStableKey(scopeB), [
-    scopeB?.type,
-    scopeB?.type === 'region' ? scopeB.region : '',
-    scopeB?.type === 'country' ? scopeB.country : '',
-  ]);
-
-  const doFetch = useCallback(async () => {
-    const id = ++reqId.current;
-    setLoading(true);
-    setError(null);
-
-    const endDate = new Date().toISOString().slice(0, 10);
-
-    try {
-      const [resA, resB] = await Promise.all([
-        fetchScopeSummary(scopeA, endDate),
-        scopeB ? fetchScopeSummary(scopeB, endDate) : Promise.resolve(null),
-      ]);
-
-      if (id !== reqId.current) return;
-      setA(resA);
-      setB(resB);
-    } catch (err: unknown) {
-      if (id !== reqId.current) return;
-      const e = err as Record<string, unknown> | null;
-      const msg = (e && typeof e.message === 'string') ? e.message : String(err);
-      setError(msg);
-    } finally {
-      if (id === reqId.current) setLoading(false);
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keyA, keyB]);
-
-  useEffect(() => { doFetch(); }, [doFetch]);
+  const { a, b, loading, error } = useComparePair<TrendScope, ScopeSummary>({
+    scopeA,
+    scopeB,
+    fetcher,
+    keyFn: scopeKey,
+    defaultValue: EMPTY_SUMMARY,
+  });
 
   return { loading, error, a, b };
 }

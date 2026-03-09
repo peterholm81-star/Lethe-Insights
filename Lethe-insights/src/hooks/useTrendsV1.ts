@@ -1,40 +1,15 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useCallback } from 'react';
 import { supabase } from '../lib/supabase';
+import { scopeKey, scopeToRegion } from '../engine/trends/scopeUtils';
+import { useComparePair } from '../engine/compare';
+import type {
+  TrendComparisonRow,
+  TrendlinePoint,
+  TrendScopeData,
+  TrendScope,
+} from '../engine/trends/types';
 
-// =============================================================================
-// TYPES
-// =============================================================================
-
-export interface TrendComparisonRow {
-  scopeKey: string;
-  metricKey: string;
-  current: number;
-  previous: number;
-  deltaAbs: number;
-  deltaPct: number | null;
-}
-
-export interface TrendlinePoint {
-  day: string;
-  metricKey: string;
-  value: number;
-}
-
-export interface TrendScopeData {
-  global: TrendComparisonRow[];
-  countries: TrendComparisonRow[];
-  trendline: TrendlinePoint[];
-}
-
-export type TrendScope = {
-  type: 'global';
-} | {
-  type: 'region';
-  region: string;
-} | {
-  type: 'country';
-  country: string;
-};
+export type { TrendComparisonRow, TrendlinePoint, TrendScopeData, TrendScope };
 
 export interface UseTrendsV1Result {
   a: TrendScopeData;
@@ -44,21 +19,9 @@ export interface UseTrendsV1Result {
   refetch: () => void;
 }
 
-function scopeKey(s: TrendScope | null): string {
-  if (!s) return '';
-  if (s.type === 'global') return 'global';
-  if (s.type === 'region') return `region:${s.region}`;
-  return `country:${s.country}`;
-}
-
 // =============================================================================
 // INTERNALS
 // =============================================================================
-
-function scopeToRegion(s: TrendScope): string | null {
-  if (s.type === 'region') return s.region;
-  return null;
-}
 
 function normalizeRows(rows: Record<string, unknown>[]): TrendComparisonRow[] {
   return (rows ?? []).map(r => ({
@@ -79,7 +42,7 @@ function normalizeTrendline(rows: Record<string, unknown>[]): TrendlinePoint[] {
   }));
 }
 
-async function fetchScope(
+async function fetchOne(
   days: number,
   endDate: string,
   scope: TrendScope,
@@ -113,7 +76,6 @@ async function fetchScope(
   let global = normalizeRows(globalRes.data ?? []);
   const countries = normalizeRows(countryRes.data ?? []);
 
-  // For single-country scope, pull that country's rows as "global" summary
   if (scope.type === 'country') {
     global = countries.filter(r => r.scopeKey === scope.country.toUpperCase());
   }
@@ -129,54 +91,26 @@ async function fetchScope(
 // HOOK
 // =============================================================================
 
+const EMPTY_SCOPE_DATA: TrendScopeData = { global: [], countries: [], trendline: [] };
+
 export function useTrendsV1(
   days: number = 7,
   scopeA: TrendScope = { type: 'global' },
   scopeB: TrendScope | null = null,
 ): UseTrendsV1Result {
-  const [a, setA] = useState<TrendScopeData>({ global: [], countries: [], trendline: [] });
-  const [b, setB] = useState<TrendScopeData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const reqId = useRef(0);
+  const fetcher = useCallback(
+    (scope: TrendScope) => {
+      const endDate = new Date().toISOString().slice(0, 10);
+      return fetchOne(days, endDate, scope);
+    },
+    [days],
+  );
 
-  // Stable dependency strings so useCallback doesn't fire on every render
-  const keyA = useMemo(() => scopeKey(scopeA), [scopeA.type, scopeA.type === 'region' ? scopeA.region : '', scopeA.type === 'country' ? scopeA.country : '']);
-  const keyB = useMemo(() => scopeKey(scopeB), [scopeB?.type, scopeB?.type === 'region' ? scopeB.region : '', scopeB?.type === 'country' ? scopeB.country : '']);
-
-  const doFetch = useCallback(async () => {
-    const id = ++reqId.current;
-    setLoading(true);
-    setError(null);
-
-    const endDate = new Date().toISOString().slice(0, 10);
-
-    try {
-      const promises: [Promise<TrendScopeData>, Promise<TrendScopeData | null>] = [
-        fetchScope(days, endDate, scopeA),
-        scopeB ? fetchScope(days, endDate, scopeB) : Promise.resolve(null),
-      ];
-
-      const [resA, resB] = await Promise.all(promises);
-
-      if (id !== reqId.current) return;
-
-      setA(resA);
-      setB(resB);
-    } catch (err: unknown) {
-      if (id !== reqId.current) return;
-      const e = err as Record<string, unknown> | null;
-      const msg = (e && typeof e.message === 'string') ? e.message : String(err);
-      setError(msg);
-      setA({ global: [], countries: [], trendline: [] });
-      setB(null);
-    } finally {
-      if (id === reqId.current) setLoading(false);
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [days, keyA, keyB]);
-
-  useEffect(() => { doFetch(); }, [doFetch]);
-
-  return { a, b, loading, error, refetch: doFetch };
+  return useComparePair<TrendScope, TrendScopeData>({
+    scopeA,
+    scopeB,
+    fetcher,
+    keyFn: scopeKey,
+    defaultValue: EMPTY_SCOPE_DATA,
+  });
 }

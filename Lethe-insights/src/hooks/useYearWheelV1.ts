@@ -1,20 +1,9 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { supabase } from '../lib/supabase';
-import type { TrendScope } from './useTrendsV1';
+import { scopeKey, scopeToRpc } from '../engine/trends/scopeUtils';
+import type { TrendScope, YearWheelMonth } from '../engine/trends/types';
 
-// =============================================================================
-// TYPES
-// =============================================================================
-
-export interface YearWheelMonth {
-  monthStart: string;
-  sessions: number;
-  posts: number;
-  postsPerSession: number | null;
-  moodPos: number;
-  moodNeg: number;
-  moodBalance: number | null;
-}
+export type { YearWheelMonth };
 
 export interface UseYearWheelV1Result {
   data: YearWheelMonth[];
@@ -25,23 +14,6 @@ export interface UseYearWheelV1Result {
 // =============================================================================
 // INTERNALS
 // =============================================================================
-
-function scopeStableKey(s: TrendScope): string {
-  if (s.type === 'global') return 'global';
-  if (s.type === 'region') return `region:${s.region}`;
-  return `country:${s.country}`;
-}
-
-function scopeToRpcParams(s: TrendScope): {
-  p_scope: string;
-  p_region: string | null;
-  p_country: string | null;
-  p_city: string | null;
-} {
-  if (s.type === 'region') return { p_scope: 'region', p_region: s.region, p_country: null, p_city: null };
-  if (s.type === 'country') return { p_scope: 'country', p_region: null, p_country: s.country, p_city: null };
-  return { p_scope: 'global', p_region: null, p_country: null, p_city: null };
-}
 
 function normalize(rows: Record<string, unknown>[]): YearWheelMonth[] {
   return (rows ?? []).map(r => ({
@@ -65,7 +37,7 @@ export function useYearWheelV1(scope: TrendScope): UseYearWheelV1Result {
   const [error, setError] = useState<string | null>(null);
   const reqId = useRef(0);
 
-  const stableKey = useMemo(() => scopeStableKey(scope), [
+  const stableKey = useMemo(() => scopeKey(scope), [
     scope.type,
     scope.type === 'region' ? scope.region : '',
     scope.type === 'country' ? scope.country : '',
@@ -80,7 +52,7 @@ export function useYearWheelV1(scope: TrendScope): UseYearWheelV1Result {
 
     try {
       const res = await supabase.rpc('get_year_wheel_v1', {
-        ...scopeToRpcParams(scope),
+        ...scopeToRpc(scope),
         p_days: 365,
         p_end_date: endDate,
       });
