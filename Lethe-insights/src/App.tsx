@@ -9,6 +9,7 @@ import { MonetizationPage } from './pages/MonetizationPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { MoodPage } from './pages/MoodPage';
 import { TrendsPage } from './pages/TrendsPage';
+import { FeedingPage } from './pages/FeedingPage';
 import { useInsightsFilters } from './contexts/InsightsContext';
 import { useInsightsActiveDay } from './hooks/useInsightsActiveDay';
 import { supabase } from './lib/supabase';
@@ -60,6 +61,8 @@ export default function App() {
         return <MoodPage />;
       case 'trends':
         return <TrendsPage />;
+      case 'feeding':
+        return <FeedingPage />;
       default:
         return <OverviewPage />;
     }
@@ -67,8 +70,8 @@ export default function App() {
 
   // Determine if we should show filter bar and use grid
   // Reports and Mood pages have their own filters, so hide the global filter bar
-  const showFilterBar = activePage !== 'monetization' && activePage !== 'reports' && activePage !== 'mood' && activePage !== 'trends';
-  const useGrid = activePage !== 'monetization' && activePage !== 'reports' && activePage !== 'mood' && activePage !== 'trends';
+  const showFilterBar = activePage !== 'monetization' && activePage !== 'reports' && activePage !== 'mood' && activePage !== 'trends' && activePage !== 'feeding';
+  const useGrid = activePage !== 'monetization' && activePage !== 'reports' && activePage !== 'mood' && activePage !== 'trends' && activePage !== 'feeding';
 
   return (
     <>

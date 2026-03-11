@@ -7,11 +7,13 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "reseed:insights": "node ./scripts/reseed-nonfeeding-insights.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.93.3",
     "mapbox-gl": "^3.19.1",
+    "pg": "^8.20.0",
     "prop-types": "^15.8.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

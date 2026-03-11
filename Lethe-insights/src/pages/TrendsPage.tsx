@@ -381,6 +381,105 @@ function SectionLabel({ label, badge, hint }: {
 }
 
 // =============================================================================
+// COMPARE ANALYSIS
+// =============================================================================
+
+interface CompareAnalysis {
+  headline: string;
+  leader: 'a' | 'b' | 'tie';
+  leaderLabel: string;
+  aWins: number;
+  bWins: number;
+  total: number;
+  biggestGap: { metric: string; leader: 'a' | 'b'; gapPct: number } | null;
+  closestMetric: { metric: string; gapPct: number } | null;
+  oneSided: boolean;
+}
+
+function analyzeCompare(
+  a: TrendComparisonRow[],
+  b: TrendComparisonRow[],
+  labelA: string,
+  labelB: string,
+): CompareAnalysis {
+  let aWins = 0, bWins = 0, total = 0;
+  let biggestGap: CompareAnalysis['biggestGap'] = null;
+  let closestMetric: CompareAnalysis['closestMetric'] = null;
+  let biggestGapVal = -1;
+  let closestGapVal = Infinity;
+
+  const aMap = new Map(a.map(r => [r.metricKey, r]));
+  const bMap = new Map(b.map(r => [r.metricKey, r]));
+  const sumA = a.reduce((s, r) => s + r.current, 0);
+  const sumB = b.reduce((s, r) => s + r.current, 0);
+  const oneSided = sumA === 0 || sumB === 0;
+
+  for (const mk of METRIC_ORDER) {
+    const ra = aMap.get(mk);
+    const rb = bMap.get(mk);
+    if (!ra && !rb) continue;
+    const va = ra?.current ?? 0;
+    const vb = rb?.current ?? 0;
+    const maxVal = Math.max(va, vb, 1);
+    const gapPct = Math.abs(va - vb) / maxVal * 100;
+
+    total++;
+    if (va > vb) aWins++;
+    else if (vb > va) bWins++;
+
+    if (gapPct > biggestGapVal) {
+      biggestGapVal = gapPct;
+      biggestGap = { metric: METRIC_LABELS[mk] ?? mk, leader: va >= vb ? 'a' : 'b', gapPct };
+    }
+    if (gapPct < closestGapVal && (va > 0 || vb > 0)) {
+      closestGapVal = gapPct;
+      closestMetric = { metric: METRIC_LABELS[mk] ?? mk, gapPct };
+    }
+  }
+
+  const leader: CompareAnalysis['leader'] = aWins > bWins ? 'a' : bWins > aWins ? 'b' : 'tie';
+  const leaderLabel = leader === 'a' ? labelA : leader === 'b' ? labelB : '';
+
+  let headline: string;
+  if (sumA === 0 && sumB === 0) {
+    headline = 'No activity data for either scope';
+  } else if (oneSided) {
+    headline = `Only ${sumA > 0 ? labelA : labelB} has activity data for this period`;
+  } else if (leader === 'tie') {
+    headline = `${labelA} and ${labelB} are evenly matched`;
+  } else if (aWins === total || bWins === total) {
+    headline = `${leaderLabel} leads across all ${total} core metrics`;
+  } else if (closestMetric && closestGapVal < 10) {
+    headline = `${leaderLabel} leads overall, but close on ${closestMetric.metric}`;
+  } else {
+    headline = `${leaderLabel} leads in ${Math.max(aWins, bWins)} of ${total} metrics`;
+  }
+
+  return { headline, leader, leaderLabel, aWins, bWins, total, biggestGap, closestMetric, oneSided };
+}
+
+// =============================================================================
+// DOMINANCE BAR
+// =============================================================================
+
+function DominanceBar({ va, vb }: { va: number; vb: number }) {
+  const total = va + vb;
+  if (total === 0) return <div style={{ ...bar.track, background: 'rgba(255,255,255,0.04)' }} />;
+  const aPct = (va / total) * 100;
+  return (
+    <div style={bar.track}>
+      <div style={{
+        height: '100%',
+        width: `${aPct}%`,
+        minWidth: aPct > 0 ? 3 : 0,
+        background: 'rgba(100,180,255,0.3)',
+        borderRadius: aPct >= 99 ? 3 : '3px 0 0 3px',
+      }} />
+    </div>
+  );
+}
+
+// =============================================================================
 // COMPARE METRICS
 // =============================================================================
 
@@ -394,17 +493,17 @@ function CompareMetrics({ a, b, compare, labelA, labelB, summaryA }: {
 }) {
   if (a.length === 0 && b.length === 0) return <div style={card.empty}>No data</div>;
 
-  const momMap = new Map<string, number>();
-  if (summaryA.d7 && summaryA.d30) {
-    for (const r7 of summaryA.d7.rows) {
-      const r30 = summaryA.d30.rows.find(r => r.metricKey === r7.metricKey);
-      if (r7.deltaPct != null && r30?.deltaPct != null) {
-        momMap.set(r7.metricKey, r7.deltaPct - r30.deltaPct);
+  // ── Single-scope mode ──
+  if (!compare || b.length === 0) {
+    const momMap = new Map<string, number>();
+    if (summaryA.d7 && summaryA.d30) {
+      for (const r7 of summaryA.d7.rows) {
+        const r30 = summaryA.d30.rows.find(r => r.metricKey === r7.metricKey);
+        if (r7.deltaPct != null && r30?.deltaPct != null) {
+          momMap.set(r7.metricKey, r7.deltaPct - r30.deltaPct);
+        }
       }
     }
-  }
-
-  if (!compare || b.length === 0) {
     return (
       <div style={met.table}>
         {METRIC_ORDER.map(mk => {
@@ -427,32 +526,116 @@ function CompareMetrics({ a, b, compare, labelA, labelB, summaryA }: {
     );
   }
 
+  // ── Compare mode ──
+  const analysis = analyzeCompare(a, b, labelA, labelB);
+  const aMap = new Map(a.map(r => [r.metricKey, r]));
   const bMap = new Map(b.map(r => [r.metricKey, r]));
+
   return (
-    <div style={met.table}>
-      <div style={met.headerRow}>
-        <span style={met.headerName}>Metric</span>
-        <span style={{ ...met.headerScope, color: COLORS_A.label }}>{labelA}</span>
-        <span style={{ ...met.headerScope, color: COLORS_B.label }}>{labelB}</span>
-      </div>
-      {METRIC_ORDER.map(mk => {
-        const ra = a.find(r => r.metricKey === mk);
-        const rb = bMap.get(mk);
-        if (!ra && !rb) return null;
-        return (
-          <div key={mk} style={met.cmpRow}>
-            <span style={met.name}>{METRIC_LABELS[mk] ?? mk}</span>
-            <div style={met.scopeCell}>
-              <span style={met.current}>{ra ? fmtNum(ra.current) : '—'}</span>
-              <span style={{ ...met.delta, color: deltaColor(ra?.deltaPct ?? null) }}>{fmtDelta(ra?.deltaPct ?? null)}</span>
-            </div>
-            <div style={met.scopeCell}>
-              <span style={met.current}>{rb ? fmtNum(rb.current) : '—'}</span>
-              <span style={{ ...met.delta, color: deltaColor(rb?.deltaPct ?? null) }}>{fmtDelta(rb?.deltaPct ?? null)}</span>
+    <div>
+      {/* Narrative headline */}
+      <div style={met.headline}>{analysis.headline}</div>
+
+      {/* Summary cards — only when both sides have data */}
+      {!analysis.oneSided && (
+        <div style={met.summaryRow}>
+          <div style={met.summaryCard}>
+            <div style={met.summaryLabel}>Leader</div>
+            <div style={{
+              ...met.summaryValue,
+              color: analysis.leader === 'a' ? COLORS_A.label
+                : analysis.leader === 'b' ? COLORS_B.label
+                : 'rgba(255,255,255,0.6)',
+            }}>
+              {analysis.leader === 'tie' ? 'Even' : analysis.leaderLabel}
             </div>
           </div>
-        );
-      })}
+          <div style={met.summaryCard}>
+            <div style={met.summaryLabel}>Biggest Gap</div>
+            <div style={met.summaryValue}>{analysis.biggestGap?.metric ?? '—'}</div>
+            {analysis.biggestGap && (
+              <div style={met.summarySub}>{Math.round(analysis.biggestGap.gapPct)}% apart</div>
+            )}
+          </div>
+          <div style={met.summaryCard}>
+            <div style={met.summaryLabel}>Closest</div>
+            <div style={met.summaryValue}>{analysis.closestMetric?.metric ?? '—'}</div>
+            {analysis.closestMetric && (
+              <div style={met.summarySub}>{Math.round(analysis.closestMetric.gapPct)}% apart</div>
+            )}
+          </div>
+          <div style={met.summaryCard}>
+            <div style={met.summaryLabel}>Wins</div>
+            <div style={met.summaryValue}>
+              <span style={{ color: COLORS_A.label }}>{analysis.aWins}</span>
+              <span style={{ color: 'rgba(255,255,255,0.2)', margin: '0 3px' }}>–</span>
+              <span style={{ color: COLORS_B.label }}>{analysis.bWins}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Scope legend */}
+      <div style={met.legend}>
+        <span style={{ color: COLORS_A.label, display: 'flex', alignItems: 'center', gap: 4 }}>
+          <span style={{ width: 8, height: 8, borderRadius: 2, background: 'rgba(100,180,255,0.3)', display: 'inline-block' }} />
+          {labelA}
+        </span>
+        <span style={{ color: COLORS_B.label, display: 'flex', alignItems: 'center', gap: 4 }}>
+          <span style={{ width: 8, height: 8, borderRadius: 2, background: 'rgba(255,180,100,0.2)', display: 'inline-block' }} />
+          {labelB}
+        </span>
+      </div>
+
+      {/* Metric cards */}
+      <div style={met.cmpList}>
+        {METRIC_ORDER.map(mk => {
+          const ra = aMap.get(mk);
+          const rb = bMap.get(mk);
+          if (!ra && !rb) return null;
+          const va = ra?.current ?? 0;
+          const vb = rb?.current ?? 0;
+          const rowLeader = va > vb ? 'a' : vb > va ? 'b' : null;
+
+          return (
+            <div key={mk} style={met.cmpCard}>
+              <div style={met.cmpCardTop}>
+                <span style={met.cmpMetricName}>{METRIC_LABELS[mk] ?? mk}</span>
+                {rowLeader && !analysis.oneSided && (
+                  <span style={{
+                    ...met.leaderTag,
+                    color: rowLeader === 'a' ? COLORS_A.label : COLORS_B.label,
+                  }}>
+                    {rowLeader === 'a' ? labelA : labelB}
+                  </span>
+                )}
+              </div>
+
+              {!analysis.oneSided ? (
+                <div style={met.cmpBarRow}>
+                  <div style={met.cmpValBlock}>
+                    <div style={{ ...met.cmpNum, color: COLORS_A.label }}>{fmtNum(va)}</div>
+                    <div style={{ ...met.cmpDelta, color: deltaColor(ra?.deltaPct ?? null) }}>{fmtDelta(ra?.deltaPct ?? null)}</div>
+                  </div>
+                  <div style={{ flex: 1, padding: '0 10px' }}>
+                    <DominanceBar va={va} vb={vb} />
+                  </div>
+                  <div style={{ ...met.cmpValBlock, textAlign: 'right' as const }}>
+                    <div style={{ ...met.cmpNum, color: COLORS_B.label, textAlign: 'right' as const }}>{fmtNum(vb)}</div>
+                    <div style={{ ...met.cmpDelta, color: deltaColor(rb?.deltaPct ?? null), textAlign: 'right' as const }}>{fmtDelta(rb?.deltaPct ?? null)}</div>
+                  </div>
+                </div>
+              ) : (
+                <div style={met.cmpOneSided}>
+                  <span style={{ color: va > 0 ? COLORS_A.label : 'rgba(255,255,255,0.2)', fontWeight: 600, fontSize: 14, fontVariantNumeric: 'tabular-nums' as const }}>{fmtNum(va)}</span>
+                  <span style={{ color: 'rgba(255,255,255,0.15)', margin: '0 8px', fontSize: 11 }}>vs</span>
+                  <span style={{ color: vb > 0 ? COLORS_B.label : 'rgba(255,255,255,0.2)', fontWeight: 600, fontSize: 14, fontVariantNumeric: 'tabular-nums' as const }}>{fmtNum(vb)}</span>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -1132,10 +1315,8 @@ const det: Record<string, React.CSSProperties> = {
 };
 
 const met: Record<string, React.CSSProperties> = {
-  table: {
-    display: 'flex',
-    flexDirection: 'column',
-  },
+  // Single-scope mode
+  table: { display: 'flex', flexDirection: 'column' },
   row: {
     display: 'grid',
     gridTemplateColumns: '1.4fr 0.7fr 0.8fr 0.6fr 0.5fr',
@@ -1176,38 +1357,116 @@ const met: Record<string, React.CSSProperties> = {
     fontVariantNumeric: 'tabular-nums',
     justifySelf: 'end',
   },
-  headerRow: {
-    display: 'grid',
-    gridTemplateColumns: '1.4fr 1fr 1fr',
-    gap: 8,
-    padding: '0 0 8px',
-    borderBottom: '1px solid rgba(255,255,255,0.06)',
-    marginBottom: 4,
-  },
-  headerName: {
-    fontSize: 9,
+  // Compare mode — headline & summary
+  headline: {
+    fontSize: 14,
     fontWeight: 600,
+    color: 'rgba(255,255,255,0.75)',
+    marginBottom: 14,
+    lineHeight: 1.4,
+  },
+  summaryRow: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(4, 1fr)',
+    gap: 10,
+    marginBottom: 14,
+  },
+  summaryCard: {
+    padding: '8px 10px',
+    background: 'rgba(255,255,255,0.02)',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: 'rgba(255,255,255,0.04)',
+  },
+  summaryLabel: {
+    fontSize: 8,
+    fontWeight: 600,
+    textTransform: 'uppercase',
+    letterSpacing: '0.1em',
+    color: 'rgba(255,255,255,0.3)',
+    marginBottom: 3,
+  },
+  summaryValue: {
+    fontSize: 12,
+    fontWeight: 700,
+    color: 'rgba(255,255,255,0.75)',
+  },
+  summarySub: {
+    fontSize: 9,
     color: 'rgba(255,255,255,0.25)',
-    textTransform: 'uppercase',
-    letterSpacing: '0.08em',
+    marginTop: 1,
   },
-  headerScope: {
+  legend: {
+    display: 'flex',
+    gap: 16,
+    fontSize: 10,
+    fontWeight: 500,
+    marginBottom: 12,
+    paddingBottom: 10,
+    borderBottom: '1px solid rgba(255,255,255,0.04)',
+  },
+  // Compare mode — metric cards
+  cmpList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 6,
+  },
+  cmpCard: {
+    padding: '10px 14px',
+    background: 'rgba(255,255,255,0.015)',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: 'rgba(255,255,255,0.03)',
+  },
+  cmpCardTop: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  cmpMetricName: {
+    fontSize: 11,
+    fontWeight: 600,
+    color: 'rgba(255,255,255,0.5)',
+    textTransform: 'uppercase',
+    letterSpacing: '0.06em',
+  },
+  leaderTag: {
     fontSize: 9,
     fontWeight: 600,
-    textTransform: 'uppercase',
-    letterSpacing: '0.08em',
+    letterSpacing: '0.04em',
   },
-  cmpRow: {
-    display: 'grid',
-    gridTemplateColumns: '1.4fr 1fr 1fr',
-    gap: 8,
-    padding: '10px 0',
+  cmpBarRow: {
+    display: 'flex',
     alignItems: 'center',
-    borderBottom: '1px solid rgba(255,255,255,0.03)',
   },
-  scopeCell: {
+  cmpValBlock: {
+    minWidth: 56,
+  },
+  cmpNum: {
+    fontSize: 14,
+    fontWeight: 700,
+    fontVariantNumeric: 'tabular-nums',
+    lineHeight: 1.2,
+  },
+  cmpDelta: {
+    fontSize: 10,
+    fontWeight: 500,
+    fontVariantNumeric: 'tabular-nums',
+  },
+  cmpOneSided: {
     display: 'flex',
     alignItems: 'baseline',
-    gap: 8,
+  },
+};
+
+const bar: Record<string, React.CSSProperties> = {
+  track: {
+    height: 6,
+    borderRadius: 3,
+    background: 'rgba(255,180,100,0.18)',
+    overflow: 'hidden',
   },
 };

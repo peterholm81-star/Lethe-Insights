@@ -197,14 +197,14 @@ const styles = {
 // NAV ITEMS
 // =============================================================================
 
-export type PageId = 'overview' | 'engagement' | 'monetization' | 'reports' | 'reliability' | 'trends' | 'mood';
+export type PageId = 'overview' | 'engagement' | 'monetization' | 'reports' | 'reliability' | 'trends' | 'mood' | 'feeding';
 
 interface NavItem {
   id: PageId | 'intent';
   label: string;
   title: string;
   active: boolean;
-  section?: 'analytics' | 'moderation';
+  section?: 'analytics' | 'moderation' | 'aquaculture';
 }
 
 const navItems: NavItem[] = [
@@ -218,6 +218,8 @@ const navItems: NavItem[] = [
   { id: 'trends', label: 'Trends', title: 'Trends', active: true, section: 'analytics' },
   // Moderation section
   { id: 'reports', label: 'Reports', title: 'Reports Inbox', active: true, section: 'moderation' },
+  // Aquaculture section
+  { id: 'feeding', label: 'Feeding', title: 'Feeding Insights', active: true, section: 'aquaculture' },
 ];
 
 // =============================================================================
@@ -255,6 +257,7 @@ export function InsightsLayout({
   // Group nav items by section
   const analyticsItems = navItems.filter(item => item.section === 'analytics');
   const moderationItems = navItems.filter(item => item.section === 'moderation');
+  const aquacultureItems = navItems.filter(item => item.section === 'aquaculture');
 
   return (
     <div style={styles.root}>
@@ -287,6 +290,25 @@ export function InsightsLayout({
           <div style={{ ...styles.navSection, marginTop: '16px' }}>
             <div style={styles.navSectionLabel}>Moderation</div>
             {moderationItems.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => handleNavClick(item)}
+                style={{
+                  ...styles.navItem,
+                  ...(item.id === activePage ? styles.navItemActive : {}),
+                  ...(!item.active ? styles.navItemDisabled : {}),
+                }}
+                disabled={!item.active}
+              >
+                {item.label}
+                {!item.active && <span style={styles.navItemSoon}>Soon</span>}
+              </button>
+            ))}
+          </div>
+          {/* Aquaculture Section */}
+          <div style={{ ...styles.navSection, marginTop: '16px' }}>
+            <div style={styles.navSectionLabel}>Aquaculture</div>
+            {aquacultureItems.map((item) => (
               <button
                 key={item.id}
                 onClick={() => handleNavClick(item)}
