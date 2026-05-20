@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   ComposableMap,
   Geographies,
@@ -18,10 +18,17 @@ export interface RegionData {
   negativeShare: number;
 }
 
+export interface CountryMapData {
+  countryCode: string;
+  balanceScore: number;
+}
+
 interface MoodWorldMapProps {
   regions: RegionData[];
+  countryData?: CountryMapData[];
   observedRegion: string | null;
   onSelectRegion: (region: string | null) => void;
+  onHoverActiveChange?: (hovered: boolean) => void;
   loading?: boolean;
 }
 
@@ -111,6 +118,35 @@ const COUNTRY_TO_REGION: Record<string, string> = {
   'Papua New Guinea': 'Oceania', 'Samoa': 'Oceania', 'Solomon Islands': 'Oceania',
   'Solomon Is.': 'Oceania', 'Tonga': 'Oceania', 'Tuvalu': 'Oceania', 'Vanuatu': 'Oceania',
   'New Caledonia': 'Oceania',
+};
+
+const COUNTRY_TO_CODE: Record<string, string> = {
+  'United Kingdom': 'GB',
+  'France': 'FR',
+  'Germany': 'DE',
+  'Norway': 'NO',
+  'Spain': 'ES',
+  'United States of America': 'US',
+  'United States': 'US',
+  'Canada': 'CA',
+  'Mexico': 'MX',
+  'Japan': 'JP',
+  'South Korea': 'KR',
+  'Korea': 'KR',
+  'Singapore': 'SG',
+  'India': 'IN',
+  'Hong Kong': 'HK',
+  'Brazil': 'BR',
+  'Argentina': 'AR',
+  'Colombia': 'CO',
+  'South Africa': 'ZA',
+  'Nigeria': 'NG',
+  'Kenya': 'KE',
+  'Australia': 'AU',
+  'New Zealand': 'NZ',
+  'United Arab Emirates': 'AE',
+  'Israel': 'IL',
+  'Saudi Arabia': 'SA',
 };
 
 // =============================================================================
@@ -244,6 +280,7 @@ const styles = {
 
 const AMBIENT_COLOR = 'rgba(35, 38, 48, 0.6)';
 const AMBIENT_COLOR_DIM = 'rgba(28, 30, 38, 0.4)';
+const ACTIVE_REGION_FALLBACK = 'rgba(58, 64, 78, 0.32)';
 
 function getBalanceColor(score: number | undefined, hasData: boolean): string {
   if (!hasData || score === undefined) return AMBIENT_COLOR;
@@ -252,6 +289,30 @@ function getBalanceColor(score: number | undefined, hasData: boolean): string {
   if (score < -0.1) return 'rgba(180, 90, 90, 0.7)';
   if (score < -0.02) return 'rgba(170, 100, 95, 0.55)';
   return 'rgba(75, 80, 95, 0.5)';
+}
+
+function getNormalizedCountryColor(
+  score: number,
+  minScore: number,
+  maxScore: number,
+): string {
+  const spread = maxScore - minScore;
+
+  // If the region has a very narrow range, fall back to a centered ramp.
+  if (spread < 0.015) {
+    if (score > 0.08) return 'rgba(74, 194, 123, 0.88)';
+    if (score > 0.03) return 'rgba(111, 193, 136, 0.72)';
+    if (score < -0.08) return 'rgba(196, 96, 88, 0.88)';
+    if (score < -0.03) return 'rgba(201, 128, 86, 0.72)';
+    return 'rgba(96, 112, 138, 0.55)';
+  }
+
+  const pos = (score - minScore) / spread;
+  if (pos >= 0.85) return 'rgba(74, 194, 123, 0.92)';
+  if (pos >= 0.65) return 'rgba(101, 188, 118, 0.8)';
+  if (pos >= 0.45) return 'rgba(110, 130, 155, 0.62)';
+  if (pos >= 0.25) return 'rgba(201, 150, 88, 0.72)';
+  return 'rgba(196, 96, 88, 0.86)';
 }
 
 function getDimmedColor(baseColor: string, isAmbient: boolean): string {
@@ -287,8 +348,10 @@ function getDeltaColor(delta: number): string {
 
 export function MoodWorldMap({
   regions,
+  countryData = [],
   observedRegion,
   onSelectRegion,
+  onHoverActiveChange,
   loading = false,
 }: MoodWorldMapProps) {
   const [tooltip, setTooltip] = useState<{
@@ -303,6 +366,41 @@ export function MoodWorldMap({
     regions.forEach((r) => map.set(r.region, r));
     return map;
   }, [regions]);
+
+  const countryDataMap = useMemo(() => {
+    const map = new Map<string, CountryMapData>();
+    countryData.forEach((r) => map.set(r.countryCode, r));
+    return map;
+  }, [countryData]);
+
+  const activeCountryScale = useMemo(() => {
+    if (!observedRegion || countryData.length === 0) {
+      return { min: 0, max: 0, withData: 0, totalMappedInRegion: 0 };
+    }
+    const values = countryData.map(c => c.balanceScore);
+    const mappedCountriesInRegion = Object.entries(COUNTRY_TO_REGION)
+      .filter(([, region]) => region === observedRegion)
+      .map(([country]) => COUNTRY_TO_CODE[country])
+      .filter(Boolean);
+    return {
+      min: Math.min(...values),
+      max: Math.max(...values),
+      withData: countryData.length,
+      totalMappedInRegion: new Set(mappedCountriesInRegion).size,
+    };
+  }, [countryData, observedRegion]);
+
+  useEffect(() => {
+    if (!import.meta.env.DEV || !observedRegion) return;
+    console.debug('[MoodWorldMap] country shading', {
+      observedRegion,
+      countriesUsingCountryValues: activeCountryScale.withData,
+      mappedCountriesInRegion: activeCountryScale.totalMappedInRegion,
+      fallbacksInMappedSet: Math.max(0, activeCountryScale.totalMappedInRegion - activeCountryScale.withData),
+      minBalance: activeCountryScale.min,
+      maxBalance: activeCountryScale.max,
+    });
+  }, [observedRegion, activeCountryScale]);
 
   const getRegionFromCountry = useCallback((countryName: string): string | null => {
     const region = COUNTRY_TO_REGION[countryName];
@@ -350,7 +448,11 @@ export function MoodWorldMap({
   }, [onSelectRegion]);
 
   return (
-    <div style={styles.container}>
+    <div
+      style={styles.container}
+      onMouseEnter={() => onHoverActiveChange?.(true)}
+      onMouseLeave={() => onHoverActiveChange?.(false)}
+    >
       {/* Keyframes for ambient scan */}
       <style>
         {`
@@ -396,6 +498,7 @@ export function MoodWorldMap({
               geographies.map((geo) => {
                 const countryName = geo.properties.name;
                 const regionName = getRegionFromCountry(countryName);
+                const countryCode = COUNTRY_TO_CODE[countryName];
                 
                 // Skip countries with unknown/missing region
                 if (!regionName) {
@@ -413,11 +516,22 @@ export function MoodWorldMap({
                 }
 
                 const regionData = regionDataMap.get(regionName);
+                const countryMood = countryCode ? countryDataMap.get(countryCode) : undefined;
                 const hasData = regionData !== undefined;
                 const isObserved = observedRegion === regionName;
                 const isOtherRegionObserved = observedRegion !== null && observedRegion !== regionName;
                 
-                const baseColor = getBalanceColor(regionData?.balanceScore, hasData);
+                const baseColor = isObserved
+                  ? (
+                    countryMood
+                      ? getNormalizedCountryColor(
+                          countryMood.balanceScore,
+                          activeCountryScale.min,
+                          activeCountryScale.max,
+                        )
+                      : ACTIVE_REGION_FALLBACK
+                  )
+                  : getBalanceColor(regionData?.balanceScore, hasData);
                 
                 // Simple highlight/dim logic - no zoom, no transform
                 let fillColor: string;
@@ -453,7 +567,9 @@ export function MoodWorldMap({
                         transition: 'fill 1.2s ease, stroke 1.2s ease, stroke-width 1.2s ease',
                       },
                       hover: {
-                        fill: isObserved ? fillColor : getHighlightedColor(baseColor),
+                        fill: isObserved
+                          ? (countryMood ? getHighlightedColor(fillColor) : 'rgba(92, 100, 118, 0.38)')
+                          : getHighlightedColor(baseColor),
                         stroke: isObserved ? 'rgba(100, 180, 255, 0.6)' : 'rgba(255, 255, 255, 0.25)',
                         strokeWidth: isObserved ? 1.5 : 0.8,
                         outline: 'none',

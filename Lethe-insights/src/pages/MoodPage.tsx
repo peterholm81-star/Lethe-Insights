@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useMoodSummary } from '../hooks/useMoodSummary';
 import { useMoodPulse } from '../hooks/useMoodPulse';
 import { useMoodPulseByRegion } from '../hooks/useMoodPulseByRegion';
+import { useMoodPulseByCountry } from '../hooks/useMoodPulseByCountry';
 import { MoodWorldMap } from '../components/mood/MoodWorldMap';
 import { InfoHint } from '../components/ui/InfoHint';
 import { moodInfo } from './mood/moodInfo';
@@ -568,6 +569,70 @@ const styles = {
     background: 'rgba(100, 180, 255, 0.4)',
   } as React.CSSProperties,
 
+  mapControls: {
+    position: 'absolute' as const,
+    top: 12,
+    right: 16,
+    zIndex: 12,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap' as const,
+    justifyContent: 'flex-end',
+    maxWidth: 'min(100%, 430px)',
+  } as React.CSSProperties,
+
+  mapControlGroup: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    padding: '6px 8px',
+    background: 'rgba(0, 0, 0, 0.26)',
+    border: '1px solid rgba(255, 255, 255, 0.06)',
+    borderRadius: 8,
+    backdropFilter: 'blur(6px)',
+  } as React.CSSProperties,
+
+  mapControlBtn: {
+    padding: '5px 9px',
+    fontSize: 9,
+    fontWeight: 600,
+    color: 'rgba(255, 255, 255, 0.55)',
+    background: 'rgba(255, 255, 255, 0.03)',
+    border: '1px solid rgba(255, 255, 255, 0.06)',
+    borderRadius: 6,
+    cursor: 'pointer',
+    textTransform: 'uppercase' as const,
+    letterSpacing: '0.06em',
+    transition: 'all 0.2s ease',
+  } as React.CSSProperties,
+
+  mapControlBtnActive: {
+    color: 'rgba(255, 255, 255, 0.92)',
+    background: 'rgba(100, 180, 255, 0.12)',
+    border: '1px solid rgba(100, 180, 255, 0.22)',
+  } as React.CSSProperties,
+
+  mapControlSelectLabel: {
+    fontSize: 9,
+    fontWeight: 600,
+    color: 'rgba(255, 255, 255, 0.4)',
+    textTransform: 'uppercase' as const,
+    letterSpacing: '0.06em',
+  } as React.CSSProperties,
+
+  mapControlSelect: {
+    padding: '5px 8px',
+    fontSize: 10,
+    fontWeight: 500,
+    color: 'rgba(255, 255, 255, 0.9)',
+    background: 'rgba(255, 255, 255, 0.04)',
+    border: '1px solid rgba(255, 255, 255, 0.08)',
+    borderRadius: 6,
+    cursor: 'pointer',
+    minWidth: 148,
+  } as React.CSSProperties,
+
   bottomSection: {
     display: 'grid',
     gridTemplateColumns: 'repeat(3, 1fr)',
@@ -761,6 +826,8 @@ const OBSERVER_REGIONS = [
   'Middle East',
 ];
 
+type MapMode = 'auto' | 'paused' | 'manual';
+
 const ROTATION_INTERVAL = 10000; // 10 seconds
 const FADE_DURATION = 700; // ms
 
@@ -774,6 +841,7 @@ interface TimezoneConfig {
 }
 
 const REGION_TIMEZONES: Record<string, TimezoneConfig> = {
+  'Global': { timezone: 'UTC', label: 'UTC' },
   'Europe': { timezone: 'Europe/Berlin', label: 'CET' },
   'North America': { timezone: 'America/New_York', label: 'EST' },
   'Asia': { timezone: 'Asia/Singapore', label: 'SGT' },
@@ -782,6 +850,21 @@ const REGION_TIMEZONES: Record<string, TimezoneConfig> = {
   'Oceania': { timezone: 'Australia/Sydney', label: 'AEDT' },
   'Middle East': { timezone: 'Asia/Dubai', label: 'GST' },
 };
+
+const REGION_DISPLAY: Record<string, string> = {
+  'Global': 'Global',
+  'Europe': 'Europe',
+  'North America': 'North America',
+  'Asia': 'Asia',
+  'South America': 'Latin America',
+  'Africa': 'Africa',
+  'Oceania': 'Oceania',
+  'Middle East': 'Middle East',
+};
+
+function displayRegion(region: string): string {
+  return REGION_DISPLAY[region] ?? region;
+}
 
 function getRegionReferenceTime(region: string): { time: string; label: string } {
   const config = REGION_TIMEZONES[region];
@@ -1418,6 +1501,9 @@ function generateInsights(
 export function MoodPage() {
   const [timeRange, setTimeRange] = useState('7d');
   const [observerIndex, setObserverIndex] = useState(0);
+  const [mapMode, setMapMode] = useState<MapMode>('auto');
+  const [focusedRegion, setFocusedRegion] = useState<string>('Europe');
+  const [hoverPaused, setHoverPaused] = useState(false);
   const [fadeIn, setFadeIn] = useState(true);
   const [secondsAgo, setSecondsAgo] = useState(0);
   const [referenceTime, setReferenceTime] = useState<{ time: string; label: string }>({ time: '--:--', label: '' });
@@ -1444,18 +1530,111 @@ export function MoodPage() {
     timeRange
   );
 
+  // Current observed region / active analysis region
+  const observedRegion = mapMode === 'auto'
+    ? OBSERVER_REGIONS[observerIndex]
+    : focusedRegion;
+
+  const mapObservedRegion = observedRegion === 'Global' ? null : observedRegion;
+
+  const {
+    data: countryMapData,
+    loading: countryMapLoading,
+    error: countryMapError,
+    refetch: refetchCountryMap,
+  } = useMoodPulseByCountry(
+    timeRange,
+    mapObservedRegion,
+  );
+
   const handleRefresh = useCallback(() => {
     refetchMood();
     refetchRegion();
-  }, [refetchMood, refetchRegion]);
+    refetchCountryMap();
+  }, [refetchMood, refetchRegion, refetchCountryMap]);
 
-  // Current observed region
-  const observedRegion = OBSERVER_REGIONS[observerIndex];
+  const advanceToRegion = useCallback((nextIndex: number) => {
+    const nextRegion = OBSERVER_REGIONS[nextIndex];
+
+    setIsTransitioning(true);
+    setTransitionTarget(nextRegion);
+    setFadeIn(false);
+
+    setTimeout(() => {
+      setObserverIndex(nextIndex);
+      setFadeIn(true);
+      setSecondsAgo(0);
+
+      setTimeout(() => {
+        setIsTransitioning(false);
+        setTransitionTarget(null);
+      }, prefersReducedMotion.current ? 100 : 300);
+    }, prefersReducedMotion.current ? 100 : FADE_DURATION);
+  }, []);
+
+  const handleAuto = useCallback(() => {
+    if (focusedRegion !== 'Global') {
+      const idx = OBSERVER_REGIONS.indexOf(focusedRegion);
+      if (idx >= 0) {
+        setObserverIndex(idx);
+      }
+    }
+    setMapMode('auto');
+  }, [focusedRegion]);
+
+  const handlePause = useCallback(() => {
+    setFocusedRegion(observedRegion);
+    setMapMode('paused');
+  }, [observedRegion]);
+
+  const handleNext = useCallback(() => {
+    const nextIndex = (observerIndex + 1) % OBSERVER_REGIONS.length;
+    setMapMode('paused');
+    setFocusedRegion(OBSERVER_REGIONS[nextIndex]);
+    advanceToRegion(nextIndex);
+  }, [observerIndex, advanceToRegion]);
+
+  const handleFocusRegion = useCallback((region: string) => {
+    setFocusedRegion(region);
+    setMapMode('manual');
+    if (region !== 'Global') {
+      const idx = OBSERVER_REGIONS.indexOf(region);
+      if (idx >= 0) {
+        setObserverIndex(idx);
+      }
+    }
+    setSecondsAgo(0);
+  }, []);
+
+  const handleMapSelectRegion = useCallback((region: string | null) => {
+    handleFocusRegion(region ?? 'Global');
+  }, [handleFocusRegion]);
 
   // Get data for observed region
+  const globalObservedData = useMemo(() => {
+    const filtered = regionData.filter(r => r.region !== 'Unknown');
+    if (filtered.length === 0) return null;
+    const totalConfessions = filtered.reduce((sum, r) => sum + r.totalConfessions, 0);
+    const weightedPositive = totalConfessions > 0
+      ? filtered.reduce((sum, r) => sum + r.positiveShare * r.totalConfessions, 0) / totalConfessions
+      : 0;
+    const weightedNegative = totalConfessions > 0
+      ? filtered.reduce((sum, r) => sum + r.negativeShare * r.totalConfessions, 0) / totalConfessions
+      : 0;
+    return {
+      region: 'Global',
+      balanceScore: filtered.reduce((sum, r) => sum + r.balanceScore, 0) / filtered.length,
+      deltaBalanceScore: filtered.reduce((sum, r) => sum + r.deltaBalanceScore, 0) / filtered.length,
+      totalConfessions,
+      positiveShare: weightedPositive,
+      negativeShare: weightedNegative,
+    };
+  }, [regionData]);
+
   const observedData = useMemo(() => {
+    if (observedRegion === 'Global') return globalObservedData;
     return regionData.find(r => r.region === observedRegion) || null;
-  }, [regionData, observedRegion]);
+  }, [regionData, observedRegion, globalObservedData]);
 
   // Generate memory continuity sentence (comparing with previous observation)
   const memorySentence = useMemo(() => {
@@ -1487,38 +1666,21 @@ export function MoodPage() {
   useEffect(() => {
     // Clear memory on region change (new region = fresh start)
     previousObservationRef.current = null;
-  }, [observerIndex]);
+  }, [observedRegion]);
 
   // Region rotation effect with focus transition
   useEffect(() => {
+    if (mapMode !== 'auto' || hoverPaused) {
+      return;
+    }
+
     const interval = setInterval(() => {
-      // Calculate next region for transition message
       const nextIndex = (observerIndex + 1) % OBSERVER_REGIONS.length;
-      const nextRegion = OBSERVER_REGIONS[nextIndex];
-      
-      // Start transition - show "Switching focus..." message
-      setIsTransitioning(true);
-      setTransitionTarget(nextRegion);
-      
-      // Begin fade out
-      setFadeIn(false);
-      
-      // After fade duration, switch content
-      setTimeout(() => {
-        setObserverIndex(nextIndex);
-        setFadeIn(true);
-        setSecondsAgo(0);
-        
-        // End transition after new content fades in
-        setTimeout(() => {
-          setIsTransitioning(false);
-          setTransitionTarget(null);
-        }, prefersReducedMotion.current ? 100 : 300);
-      }, prefersReducedMotion.current ? 100 : FADE_DURATION);
+      advanceToRegion(nextIndex);
     }, ROTATION_INTERVAL);
 
     return () => clearInterval(interval);
-  }, [observerIndex]);
+  }, [observerIndex, mapMode, hoverPaused, advanceToRegion]);
 
   // Seconds counter - increments every second
   useEffect(() => {
@@ -1591,7 +1753,7 @@ export function MoodPage() {
   }, [observedRegion, timeRange, observedData, confidence]);
 
   const totalConfessions = moodData.reduce((sum, item) => sum + item.total_count, 0);
-  const error = moodError || regionError;
+  const error = moodError || regionError || countryMapError;
 
   const momentumPercent = observedData 
     ? Math.min(100, Math.max(0, (observedData.balanceScore + 1) * 50))
@@ -1670,7 +1832,10 @@ export function MoodPage() {
             <div style={styles.observerStatusLine}>
               <div style={styles.observerPulseDot} />
               <span style={styles.observerStatusText}>
-                Global sweep active • Monitoring {MONITORED_REGION_COUNT} regions • Updated continuously
+                {mapMode === 'auto'
+                  ? 'AUTO MODE • Watching global emotional signals'
+                  : `PAUSED • Focus: ${displayRegion(observedRegion)}`}
+                {hoverPaused && mapMode === 'auto' ? ' • Hover pause active' : ''}
               </span>
             </div>
           </div>
@@ -1683,7 +1848,7 @@ export function MoodPage() {
             {isTransitioning && transitionTarget && (
               <>
                 <div style={styles.focusTransitionDot} />
-                <span>Switching focus to {transitionTarget}…</span>
+                <span>Switching focus to {displayRegion(transitionTarget)}…</span>
               </>
             )}
           </div>
@@ -1714,7 +1879,7 @@ export function MoodPage() {
                       }} />
                       
                       {/* Hero Region Label */}
-                      <div style={styles.regionHeroLabel}>{observedRegion}</div>
+                      <div style={styles.regionHeroLabel}>{displayRegion(observedRegion)}</div>
                       
                       {/* Reference Time with Hint */}
                       <div style={styles.referenceTimeContainer}>
@@ -1840,7 +2005,7 @@ export function MoodPage() {
                   </div>
                 </>
               ) : (
-                <div style={styles.emptyState}>No data for {observedRegion}</div>
+                <div style={styles.emptyState}>No data for {displayRegion(observedRegion)}</div>
               )}
             </div>
           )}
@@ -1855,11 +2020,48 @@ export function MoodPage() {
             </div>
             <InfoHint {...moodInfo.liveMap} />
           </div>
+          <div style={styles.mapControls}>
+            <div style={styles.mapControlGroup}>
+              <button
+                style={{ ...styles.mapControlBtn, ...(mapMode === 'auto' ? styles.mapControlBtnActive : {}) }}
+                onClick={handleAuto}
+              >
+                Auto
+              </button>
+              <button
+                style={{ ...styles.mapControlBtn, ...(mapMode !== 'auto' ? styles.mapControlBtnActive : {}) }}
+                onClick={handlePause}
+              >
+                Pause
+              </button>
+              <button
+                style={styles.mapControlBtn}
+                onClick={handleNext}
+              >
+                Next
+              </button>
+            </div>
+            <div style={styles.mapControlGroup}>
+              <span style={styles.mapControlSelectLabel}>Focus</span>
+              <select
+                style={styles.mapControlSelect}
+                value={observedRegion}
+                onChange={(e) => handleFocusRegion(e.target.value)}
+              >
+                <option value="Global">Global</option>
+                {OBSERVER_REGIONS.map(region => (
+                  <option key={region} value={region}>{displayRegion(region)}</option>
+                ))}
+              </select>
+            </div>
+          </div>
           <MoodWorldMap
             regions={filteredRegionData}
-            observedRegion={observedRegion}
-            onSelectRegion={() => {}}
-            loading={regionLoading}
+            countryData={countryMapData}
+            observedRegion={mapObservedRegion}
+            onSelectRegion={handleMapSelectRegion}
+            onHoverActiveChange={setHoverPaused}
+            loading={regionLoading || countryMapLoading}
           />
         </div>
       </div>
@@ -1870,7 +2072,7 @@ export function MoodPage() {
         <div style={styles.card}>
           <div style={styles.cardHeader}>
             <span style={styles.cardTitle}>Emotional Momentum</span>
-            <span style={styles.cardBadge}>{observedRegion}</span>
+            <span style={styles.cardBadge}>{displayRegion(observedRegion)}</span>
           </div>
           {regionLoading ? (
             <div style={styles.loadingState}>Loading...</div>

@@ -10,12 +10,16 @@ import { ReportsPage } from './pages/ReportsPage';
 import { MoodPage } from './pages/MoodPage';
 import { TrendsPage } from './pages/TrendsPage';
 import { FeedingPage } from './pages/FeedingPage';
+import { FeedingPageV2 } from './pages/FeedingPageV2';
+import { OperatorPage } from './pages/OperatorPage';
 import { useInsightsFilters } from './contexts/InsightsContext';
 import { useInsightsActiveDay } from './hooks/useInsightsActiveDay';
 import { supabase } from './lib/supabase';
 import './App.css';
 
 export default function App() {
+  const isOperatorRoute = typeof window !== 'undefined' && window.location.pathname === '/operator';
+  const isFeedingV2Route = typeof window !== 'undefined' && window.location.pathname === '/feeding-v2';
   const { applyFilters, lensLabel, windowLabel } = useInsightsFilters();
   const { activeDay, loading: dayLoading } = useInsightsActiveDay();
   const [isGlossaryOpen, setIsGlossaryOpen] = useState(false);
@@ -72,6 +76,14 @@ export default function App() {
   // Reports and Mood pages have their own filters, so hide the global filter bar
   const showFilterBar = activePage !== 'monetization' && activePage !== 'reports' && activePage !== 'mood' && activePage !== 'trends' && activePage !== 'feeding';
   const useGrid = activePage !== 'monetization' && activePage !== 'reports' && activePage !== 'mood' && activePage !== 'trends' && activePage !== 'feeding';
+
+  if (isOperatorRoute) {
+    return <OperatorPage />;
+  }
+
+  if (isFeedingV2Route) {
+    return <FeedingPageV2 />;
+  }
 
   return (
     <>
