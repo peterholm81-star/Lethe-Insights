@@ -914,9 +914,6 @@ export function RevenueMapPhase1({
     ? hoveredCountryCode 
     : internalHoveredCode;
   
-  // The code to display in spotlight/panel: pinned takes priority
-  const displayCode = pinnedCountryCode || effectiveHoveredCode;
-
   // Build lookup: ISO code -> data item
   const dataByCode = useMemo(() => {
     const map = new Map<string, RevenueMapDataItem>();

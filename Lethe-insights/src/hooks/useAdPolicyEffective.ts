@@ -68,7 +68,7 @@ export function useAdPolicyEffective(
     debugLog(`[fetch #${fetchId}] Starting fetch`, {
       countryCodes: countryCodes ?? 'ALL',
       countryCodesKey,
-      supabaseUrl: (supabase as { supabaseUrl?: string }).supabaseUrl ?? 'unknown',
+      supabaseUrl: (supabase as unknown as { supabaseUrl?: string }).supabaseUrl ?? 'unknown',
     });
 
     setLoading(true);

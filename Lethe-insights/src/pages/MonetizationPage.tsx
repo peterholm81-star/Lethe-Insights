@@ -1340,7 +1340,7 @@ export function MonetizationPage() {
       }
     }
   }, [revenueGeoData, mapPinnedCountry]);
-  const [countrySort, setCountrySort] = useState<SortConfig>({ 
+  const [countrySort] = useState<SortConfig>({ 
     key: 'estimated_ad_revenue', 
     direction: 'desc' 
   });
@@ -1354,10 +1354,7 @@ export function MonetizationPage() {
   }), [ecpm, fillRate, adsPerSessionCap, triggerShare]);
 
   // Fetch top earning countries
-  const { 
-    data: countryData, 
-    loading: countryLoading 
-  } = useTopEarningCountries(filters, window, revenueAssumptions);
+  const { data: countryData } = useTopEarningCountries(filters, window, revenueAssumptions);
 
   // Sorted country data
   const sortedCountryData = useMemo(() => 

@@ -3,7 +3,6 @@ import {
   useTrendsV1,
   type TrendComparisonRow,
   type TrendScope,
-  type TrendScopeData,
 } from '../hooks/useTrendsV1';
 import { useTrendsSummaryV1, type ScopeSummary } from '../hooks/useTrendsSummaryV1';
 import { useYearWheelV1 } from '../hooks/useYearWheelV1';
@@ -979,6 +978,9 @@ function MoversCompareTable({ a, b }: { a: TrendComparisonRow[]; b: TrendCompari
     </div>
   );
 }
+
+void MoversTable;
+void MoversCompareTable;
 
 function SpikesList({ spikes, label }: { spikes: TrendComparisonRow[]; label?: string }) {
   return (

@@ -1,6 +1,5 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useMoodSummary } from '../hooks/useMoodSummary';
-import { useMoodPulse } from '../hooks/useMoodPulse';
 import { useMoodPulseByRegion } from '../hooks/useMoodPulseByRegion';
 import { useMoodPulseByCountry } from '../hooks/useMoodPulseByCountry';
 import { MoodWorldMap } from '../components/mood/MoodWorldMap';
@@ -812,9 +811,6 @@ const styles = {
 // =============================================================================
 // OBSERVER ROTATION CONFIG
 // =============================================================================
-
-// Monitored region count (for UI display - future: make dynamic)
-const MONITORED_REGION_COUNT = 142;
 
 const OBSERVER_REGIONS = [
   'Europe',
@@ -1740,7 +1736,7 @@ export function MoodPage() {
 
   // Debug logging (development only)
   useEffect(() => {
-    if (process.env.NODE_ENV === 'development' && observedData) {
+    if (import.meta.env.DEV && observedData) {
       console.log('[AI Observer Confidence]', {
         region: observedRegion,
         timeRange,

@@ -1,6 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { computeStrategyCompliance, type FeedingSessionRow } from '../engine/feeding/dbStrategy';
 
+declare const process: { env: Record<string, string | undefined> };
+
 const supabase = createClient(
   process.env.VITE_SUPABASE_URL || '',
   process.env.VITE_SUPABASE_ANON_KEY || '',

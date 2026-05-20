@@ -8,13 +8,9 @@ import {
   CAGES,
   SESSIONS,
   STRAT_LABELS,
-  evalCageDay,
-  cageDayScore,
   cageDayRuleRates,
   cageDayCompliance,
   deriveStrategi,
-  statusOf,
-  fmtKl,
   type FeedingSession,
   type FeedingTrendPoint,
   type RiskSignal,
@@ -52,8 +48,6 @@ function fmtTonn(kg: number) { return `${(kg / 1_000).toFixed(1).replace('.', ',
 function avg(v: number[]) { return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; }
 function r2(v: number) { return Math.round(v * 100) / 100; }
 function merdNavn(l: string) { return l.replace('Cage', 'Merd'); }
-
-const PROFIL: Record<string, string> = { 'Top Performer': 'Toppfører', 'Aggressive Feeder': 'Aggressiv', 'Cautious Feeder': 'Forsiktig', 'Inconsistent': 'Inkonsekvent', 'Balanced': 'Balansert' };
 
 function noSig(sig: RiskSignal): RiskSignal {
   const t = sig.title.replace('has elevated risk', 'har forhøyet risiko').replace('has slow reaction time', 'har treg reaksjonstid').replace('deviates from feeding strategy', 'avviker fra fôringsstrategi').replace('has high estimated FCR', 'har høy fôrfaktor').replace('shows inconsistent performance', 'viser inkonsekvent ytelse').replace(/Cage /g, 'Merd ');

@@ -190,7 +190,7 @@ export async function computeAndUpdateAllSessions(
     throw new Error(`Failed to fetch feeding_sessions: ${error.message}`);
   }
 
-  const sessions = (data ?? []) as FeedingSessionRow[];
+  const sessions = (data ?? []) as unknown as FeedingSessionRow[];
   const updates = sessions.map((session) => ({
     id: session.id,
     strategy_compliance_score: computeStrategyCompliance(session),

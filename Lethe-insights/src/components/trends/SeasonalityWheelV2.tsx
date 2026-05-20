@@ -400,7 +400,7 @@ function TRow({ dot, label, value }: { dot: string; label: string; value: string
 // COMPACT SUMMARY — secondary mood / engagement footnote
 // =============================================================================
 
-function CompactSummary({ months, mk }: { months: YearWheelMonth[]; mk: MarkerSet }) {
+function CompactSummary({ mk }: { months: YearWheelMonth[]; mk: MarkerSet }) {
   const items: { label: string; color: string }[] = [];
   if (mk.peakPps != null) {
     items.push({

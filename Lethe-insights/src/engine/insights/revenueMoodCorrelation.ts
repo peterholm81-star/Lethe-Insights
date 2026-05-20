@@ -259,7 +259,7 @@ function computeConfidence(
 // =============================================================================
 
 function generateBullets(
-  revenue: RevenueInput,
+  _revenue: RevenueInput,
   mood: MoodInput,
   revenueMomentum: { deltaPct: number | null; direction: 'up' | 'down' | 'flat' },
   moodMomentum: { delta: number | null; direction: 'improving' | 'worsening' | 'steady' }

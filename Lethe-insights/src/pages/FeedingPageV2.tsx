@@ -8,7 +8,6 @@ import {
   SESSIONS,
   cageDayCompliance,
   cageDayRuleRates,
-  deriveStrategi,
   type FeedingTrendPoint,
   type RiskSignal,
   type CageComparisonRow,
@@ -39,8 +38,6 @@ function sevC(s: string) { return s === 'high' ? P.red : s === 'medium' ? P.ambe
 function sevBg(s: string) { return s === 'high' ? 'rgba(220,90,80,0.1)' : s === 'medium' ? 'rgba(240,180,70,0.08)' : 'rgba(100,180,255,0.07)'; }
 function heatBg(fcr: number) { return fcr < 1.16 ? 'rgba(70,200,130,0.18)' : fcr < 1.19 ? 'rgba(140,200,90,0.13)' : fcr < 1.21 ? 'rgba(210,190,60,0.12)' : 'rgba(210,120,60,0.14)'; }
 function fmtKr(v: number): string { return v >= 1000 ? `${(v / 1000).toFixed(1).replace('.', ',')}K` : String(Math.round(v)); }
-function fmtTonn(kg: number) { return `${(kg / 1000).toFixed(1).replace('.', ',')} t`; }
-function avg(v: number[]) { return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; }
 function merdNavn(l: string) { return l.replace('Cage', 'Merd'); }
 
 const ANLEGG = [
@@ -137,6 +134,20 @@ function VarslerCard({ signals }: { signals: RiskSignal[] }) {
   );
 }
 
+function Sammenlign({ sessions }: { sessions: FeedingSession[] }) {
+  const compliance = cageDayCompliance(sessions);
+  return (
+    <div>
+      <div style={{ fontSize: 24, fontWeight: 800, color: scoreC(compliance), lineHeight: 1, marginBottom: 8 }}>
+        {compliance.toFixed(1)}%
+      </div>
+      <div style={{ fontSize: 10, color: P.t3 }}>
+        Samlet strategi-etterlevelse
+      </div>
+    </div>
+  );
+}
+
 function Merdmatrise({ cageData, sessions }: { cageData: CageComparisonRow[]; sessions: FeedingSession[] }) {
   const cm = useMemo(() => new Map(cageData.map(c => [c.cageId, c])), [cageData]);
   const cageStrat = useMemo(() => {
@@ -198,7 +209,6 @@ export function FeedingPageV2() {
   const [showSessionDetails, setShowSessionDetails] = useState(false);
   const [operatorNames, setOperatorNames] = useState<Record<string, string>>({});
 
-  const siteStrat = useMemo(() => deriveStrategi(SESSIONS), []);
   const siteScores = useMemo(() => cageDayRuleRates(SESSIONS), []);
   const siteTotal = useMemo(() => cageDayCompliance(SESSIONS), []);
 
@@ -299,7 +309,7 @@ export function FeedingPageV2() {
         </div>
         <div style={{ ...st.card, gridArea: 'summary' }}>
           <div style={st.cardL}>Sammendrag</div>
-          <SvinnKort verdi={verdi} pct={svinnPct} onChange={setSvinnPct} />
+          <SvinnCard verdi={verdi} pct={svinnPct} onChange={setSvinnPct} />
         </div>
 
         {/* Row 3 */}
